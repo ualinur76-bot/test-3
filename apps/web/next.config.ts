@@ -3,7 +3,8 @@ import type { NextConfig } from 'next';
 const api = process.env.API_URL ?? 'http://127.0.0.1:4000';
 const embed = Boolean(process.env.VERCEL || process.env.EMBED_API);
 const config: NextConfig = {
-  serverExternalPackages: ['fastify', '@fastify/cookie', '@fastify/helmet', '@fastify/multipart', '@fastify/rate-limit', '@fastify/static', 'pg', 'argon2', 'sharp', 'nodemailer', '@electric-sql/pglite'],
+  // Остальные библиотеки входят в сборку: Vercel не умеет подключать ESM-пакеты через require
+  serverExternalPackages: ['pg', 'argon2', 'sharp', '@electric-sql/pglite', '@fastify/static'],
   outputFileTracingExcludes: { '/**': ['../../node_modules/@electric-sql/**', '../../data/**', '../../backups/**'] },
   outputFileTracingIncludes: { '/**': ['../../node_modules/argon2/prebuilds/linux-x64/**'] },
   output: process.env.VERCEL ? undefined : 'standalone', outputFileTracingRoot: path.join(__dirname, '../..'), poweredByHeader: false, reactStrictMode: true, turbopack: { root: path.join(__dirname, '../..') },

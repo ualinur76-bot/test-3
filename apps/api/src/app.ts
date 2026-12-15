@@ -3,7 +3,6 @@ import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
-import statics from '@fastify/static';
 import Fastify from 'fastify';
 import { ZodError } from 'zod';
 import { config } from './config.js';
@@ -30,7 +29,8 @@ export async function buildApp() {
     const f = await readStored(String((req.params as any).name)); if (!f) return reply.status(404).send({ error: 'not_found' });
     return reply.type('image/webp').header('cache-control', 'public, max-age=31536000, s-maxage=31536000, immutable').send(f);
   });
-  else await app.register(statics, { root: config.uploadDir, prefix: '/uploads/', maxAge: '365d', immutable: true, index: false, list: false });
+  // Только для отдельного сервера: на Vercel эта библиотека не загружается и не нужна
+  else await app.register((await import('@fastify/static')).default, { root: config.uploadDir, prefix: '/uploads/', maxAge: '365d', immutable: true, index: false, list: false });
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_r, body, done) => done(null, Object.fromEntries(new URLSearchParams(body as string))));
 
   app.decorateRequest('user', null);
