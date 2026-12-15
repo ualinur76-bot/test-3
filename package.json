@@ -1,0 +1,16 @@
+{
+  "name": "qamyr",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "node scripts/setup.mjs && npm run migrate && npm run seed",
+    "dev": "node scripts/dev.mjs",
+    "migrate": "npm run migrate -w apps/api",
+    "seed": "npm run seed -w apps/api",
+    "create-admin": "npm run create-admin -w apps/api --",
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/web",
+    "test": "npm run test -w apps/api"
+  }
+}

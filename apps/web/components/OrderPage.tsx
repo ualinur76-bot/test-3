@@ -1,0 +1,33 @@
+'use client';
+import { Check } from 'lucide-react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/client';
+import { money, type Key } from '@/lib/messages';
+import { Img } from './Img';
+import { Empty, LineInfo } from './Product';
+import { useApp } from './Providers';
+const STEPS = ['placed', 'confirmed', 'cooking', 'on_way', 'delivered'];
+export function OrderPage({ token }: { token: string }) {
+  const { t, x, l, href, err, user, refreshUser } = useApp(); const sp = useSearchParams(); const [o, setO] = useState<any>(null); const [bad, setBad] = useState(''); const [msg, setMsg] = useState(''); const [ask, setAsk] = useState(false); const [busy, setBusy] = useState(false); const n = useRef(0);
+  const get = useCallback(async () => { try { const pend = n.current++ < 3 || n.current % 4 === 0; setO(await api(`/orders/${token}${pend && sp.get('payment') ? '?sync=1' : ''}`)); setBad(''); } catch (e: any) { if (e.code === 'not_found' || e.code === 'validation') setBad('nf'); } }, [token, sp]);
+  useEffect(() => { void get(); }, [get]);
+  const live = o && !['delivered', 'cancelled'].includes(o.status); useEffect(() => { if (!live) return; const h = setInterval(() => { if (!document.hidden) void get(); }, 8000); const v = () => { if (!document.hidden) void get(); }; document.addEventListener('visibilitychange', v); return () => { clearInterval(h); document.removeEventListener('visibilitychange', v); }; }, [live, get]);
+  if (bad) return <div className="wrap page"><Empty title={t('notFoundOrder')}><Link className="btn" href={href('/track')}>{t('track')}</Link></Empty></div>;
+  if (!o) return <div className="wrap page"><p className="hint">{t('loading')}</p></div>;
+  const pick = o.type === 'pickup'; const idx = STEPS.indexOf(o.status); const loc = l === 'en' ? 'en-GB' : 'ru-RU'; const tm = (d: string) => new Date(d).toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Almaty' }); const dt = (d: string) => new Date(d).toLocaleDateString(loc, { day: '2-digit', month: '2-digit', timeZone: 'Asia/Almaty' });
+  const same = dt(o.eta_at) === dt(new Date().toISOString()); const label = (s: string): Key => (pick && s === 'on_way' ? 's_ready' : pick && s === 'delivered' ? 's_received' : (`s_${s}` as Key));
+  const needPay = o.payment_method === 'online' && ['pending', 'failed'].includes(o.payment_status) && o.status === 'placed';
+  const act = async (f: () => Promise<void>) => { setBusy(true); setMsg(''); try { await f(); } catch (e) { setMsg(err(e)); } finally { setBusy(false); } };
+  return (
+    <div className="wrap page ord"><h1>{t('orderT', { n: o.number })}</h1>
+      {o.status === 'cancelled' ? <p className="state no">{t('s_cancelled')}</p> : <><p className="state" role="status">{t(label(o.status))}{live && <span>{t('etaBy', { t: `${same ? '' : `${dt(o.eta_at)} `}${tm(o.eta_at)}` })}</span>}</p><ol className="steps">{STEPS.map((s, i) => { const ev = o.events.find((e: any) => e.status === s); return <li key={s} className={i < idx || o.status === 'delivered' ? 'done' : i === idx ? 'now' : ''} aria-current={i === idx ? 'step' : undefined}><i>{(i < idx || o.status === 'delivered') && <Check size={18} strokeWidth={3} />}</i><span>{t(label(s))}</span>{ev && <time>{tm(ev.created_at)}</time>}</li>; })}</ol>{live && <p className="hint">{t('liveHint')}</p>}</>}
+      <div className="split"><div><ul className="lines">{o.items.map((i: any) => <li key={i.id}><Img src={i.image ?? 'https://images.unsplash.com/photo-1651981075280-9a9e01acbff0'} alt="" ratio={1} sizes="112px" /><div className="ln-b"><h2>{x(i.title)}</h2><div className="opts"><LineInfo o={i.options} /></div>{o.status === 'delivered' && i.slug && i.kind !== 'custom' && user && <Link className="lnk" href={href(`/product/${i.slug}`)}>{t('rateDishes')}</Link>}</div><div className="ln-f">{i.qty > 1 && <span>x {i.qty}</span>}<span className="price">{money(i.total)}</span></div></li>)}</ul>
+        <dl className="rows od"><div><dt>{pick ? t('pickup') : t('delivery')}</dt><dd>{pick ? '' : [o.address.street, o.address.house, o.address.entrance && `${t('entrance').toLowerCase()} ${o.address.entrance}`, o.address.floor && `${t('floor').toLowerCase()} ${o.address.floor}`, o.address.apartment && `${t('apt').toLowerCase()} ${o.address.apartment}`].filter(Boolean).join(', ')}</dd></div><div><dt>{t('contactsT')}</dt><dd>{o.name}, {o.phone}</dd></div>{o.comment && <div><dt>{t('commentPickup')}</dt><dd>{o.comment}</dd></div>}</dl></div>
+        <aside className="sum"><h2>{t('payT')}</h2><p className={`pay-${o.payment_status}`}><b>{t((o.payment_status === 'unpaid' ? `pay_${o.payment_method}` : `p_${o.payment_status}`) as Key)}</b></p>{needPay && <p className="hint">{t('pendingHint')}</p>}<dl className="rows"><div><dt>{t('subtotal')}</dt><dd>{money(o.subtotal)}</dd></div>{o.promotion_discount > 0 && <div className="min"><dt>{t('promoSale')}</dt><dd>-{money(o.promotion_discount)}</dd></div>}{o.promo_discount > 0 && <div className="min"><dt>{t('promoCode')} {o.promocode}</dt><dd>-{money(o.promo_discount)}</dd></div>}{o.bonus_used > 0 && <div className="min"><dt>{t('bonuses')}</dt><dd>-{money(o.bonus_used)}</dd></div>}<div><dt>{t(pick ? 'pickup' : 'delivery')}</dt><dd>{o.delivery_fee ? money(o.delivery_fee) : t('free')}</dd></div><div className="tot"><dt>{t('total')}</dt><dd>{money(o.total)}</dd></div></dl>{msg && <p className="ferr" role="alert">{msg}</p>}
+          {needPay && <button className="btn full" disabled={busy} onClick={() => act(async () => { const r = await api(`/orders/${token}/pay`, { body: {} }); location.href = r.url; })}>{t('payNow', { sum: money(o.total) })}</button>}{user && <RepeatBtn token={token} />}
+          {o.status === 'placed' && (ask ? <div className="ask"><p>{t('cancelSure')}</p><button className="btn sm" disabled={busy} onClick={() => act(async () => { await api(`/orders/${token}/cancel`, { body: {} }); setAsk(false); await get(); void refreshUser(); })}>{t('cancelYes')}</button><button className="btn line sm" onClick={() => setAsk(false)}>{t('cancelNo')}</button></div> : <button className="lnk" onClick={() => setAsk(true)}>{t('cancelOrder')}</button>)}</aside></div></div>
+  );
+}
+export function RepeatBtn({ token }: { token: string }) { const { t, href, addItem, toast, err } = useApp(); return <button className="btn soft" onClick={async () => { try { const r = await api<any[]>(`/orders/${token}/repeat`); r.forEach(addItem); toast(t('repeated'), { label: t('cart'), href: href('/cart') }); } catch (e) { toast(err(e)); } }}>{t('repeat')}</button>; }
