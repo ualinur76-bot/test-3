@@ -6,9 +6,10 @@ import { api, codeOf } from '@/lib/client';
 import { errKey } from '@/lib/messages';
 import { useApp } from './Providers';
 type Mode = 'login' | 'register' | 'verify' | 'forgot' | 'reset';
-export function AuthPage({ next, error }: { next: string | null; error: string | null }) {
-  const { t, l, href, site, user, refreshUser, err } = useApp(); const router = useRouter(); const [mode, setMode] = useState<Mode>('login'); const [f, setF] = useState({ email: '', password: '', name: '', code: '' }); const [agree, setAgree] = useState(false); const [msg, setMsg] = useState(error ? t(errKey(error)) : ''); const [busy, setBusy] = useState(false); const [wait, setWait] = useState(0);
+export function AuthPage({ next, error, register }: { next: string | null; error: string | null; register?: boolean }) {
+  const { t, l, href, site, user, refreshUser, err } = useApp(); const router = useRouter(); const [mode, setMode] = useState<Mode>(register ? 'register' : 'login'); const [f, setF] = useState({ email: '', password: '', name: '', code: '' }); const [agree, setAgree] = useState(false); const [msg, setMsg] = useState(error ? t(errKey(error)) : ''); const [busy, setBusy] = useState(false); const [wait, setWait] = useState(0);
   const target = next ?? href('/account'); useEffect(() => { if (user) router.replace(target); }, [user]); // eslint-disable-line
+  useEffect(() => { try { const s = JSON.parse(sessionStorage.getItem('signup') ?? 'null'); if (s) { setTimeout(() => sessionStorage.removeItem('signup'), 1000); setF((v) => ({ ...v, email: String(s.email ?? ''), name: String(s.name ?? '') })); } } catch { /* приватный режим */ } }, []);
   useEffect(() => { if (wait <= 0) return; const h = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(h); }, [wait]);
   const go = (m: Mode) => { setMode(m); setMsg(''); setF((s) => ({ ...s, code: '', ...(m === 'reset' ? { password: '' } : {}) })); };
   const submit = async (e: React.FormEvent) => {

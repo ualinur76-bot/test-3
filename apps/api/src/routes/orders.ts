@@ -33,7 +33,8 @@ export default async function (app: FastifyInstance) {
   app.get('/orders/:token', async (req) => {
     const t = tok(req);
     if ((req.query as any).sync === '1') { const o = await one(db, `SELECT id FROM orders WHERE token=$1 AND payment_status='pending'`, [t]); if (o) await syncPayment(o.id).catch((e) => req.log.warn(e)); }
-    return orderView('token', t);
+    const mine = Boolean(req.user && (await one(db, 'SELECT 1 FROM orders WHERE token=$1 AND user_id=$2', [t, req.user.id])));
+    return { ...(await orderView('token', t)), mine };
   });
   app.post('/orders/find', limit(10), async (req) => {
     const b = z.object({ number: z.string().trim().toUpperCase().max(20), phone }).parse(req.body);

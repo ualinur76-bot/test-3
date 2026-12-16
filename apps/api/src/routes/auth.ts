@@ -64,7 +64,7 @@ export default async function (app: FastifyInstance) {
       const code = await issueCode(b.email, 'verify'); if (code) background(codeMail(b.email, b.locale, code, 'verify'));
       throw new AppError(403, 'email_not_verified');
     }
-    await createSession(req, reply, u.id);
+    await claimOrders(u.id, b.email); await createSession(req, reply, u.id);
     return { ok: true };
   });
   app.post('/logout', async (req, reply) => { await destroySession(req, reply); return { ok: true }; });

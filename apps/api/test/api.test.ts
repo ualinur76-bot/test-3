@@ -147,6 +147,13 @@ test('онлайн-оплата: подпись, сумма, повторы, з�
   bank.status = 'pending'; const { expireUnpaid } = await import('../src/lib/orders.js'); await db.query(`UPDATE orders SET created_at=now()-interval '1 hour' WHERE token=$1`, [s.body.token]); await expireUnpaid(); eq((await guest.get(`/orders/${s.body.token}`)).body.status, 'cancelled');
 });
 
+test('гостевой заказ попадает в кабинет после входа или регистрации с той же почтой', async () => {
+  const c = await customer('claim@test.kz'); await c.post('/auth/logout'); const o = await place(guest, [marg()], { email: 'claim@test.kz' });
+  eq((await guest.get(`/orders/${o.body.token}`)).body.mine, false); await c.post('/auth/login', { email: 'claim@test.kz', password: 'password123' });
+  eq((await c.get('/account/orders')).body.length, 1); eq((await c.get(`/orders/${o.body.token}`)).body.mine, true);
+  const p = await place(guest, [marg()], { email: 'claim2@test.kz' }); const n = await customer('claim2@test.kz'); eq((await n.get('/account/orders')).body[0].token, p.body.token);
+});
+
 test('права доступа', async () => {
   const c = await customer('noadmin@test.kz'); const op = await staff('op@test.kz', 'operator'); const ct = await staff('content@test.kz', 'content'); const mg = await staff('mg@test.kz', 'manager');
   for (const u of ['/admin/orders', '/admin/dashboard', '/admin/customers', '/admin/analytics?from=2026-01-01&to=2026-12-31', '/admin/admins', '/admin/settings/site']) { eq((await guest.get(u)).status, 401, u); eq((await c.get(u)).status, 403, u); }
