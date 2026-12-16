@@ -12,7 +12,8 @@ if (process.env.NODE_ENV !== 'test' && existsSync(envFile)) process.loadEnvFile(
 // Vercel сообщает адрес проекта сам, APP_URL нужен только для своего домена
 if (!process.env.APP_URL) { delete process.env.APP_URL; const v = process.env.VERCEL_PROJECT_PRODUCTION_URL; if (v) process.env.APP_URL = `https://${v}`; }
 
-const opt = z.string().optional().transform((v) => v?.trim() || undefined);
+// Из панели хостинга значения часто вставляют с пробелами или кавычками по краям
+const opt = z.string().optional().transform((v) => v?.trim().replace(/^(["'])(.*)\1$/s, '$2').trim() || undefined);
 const flag = (d: boolean) => z.string().optional().transform((v) => (v === undefined || v === '' ? d : v === '1' || v === 'true'));
 const env = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -31,6 +32,10 @@ const env = z.object({
   GEOCODER_URL: opt, GEOCODER_CONTACT: opt,
   ADMIN_EMAIL: opt, ADMIN_PASSWORD: opt,
 }).parse(process.env);
+// Gmail: достаточно SMTP_USER и SMTP_PASS. Пароль приложения Google показывает с пробелами, они лишние
+if (env.SMTP_USER?.toLowerCase().endsWith('@gmail.com')) env.SMTP_HOST ??= 'smtp.gmail.com';
+if (env.SMTP_HOST === 'smtp.gmail.com') env.SMTP_PASS = env.SMTP_PASS?.replace(/\s/g, '');
+if (env.SMTP_USER?.includes('@') && (!env.MAIL_FROM || env.MAIL_FROM.includes('@example.com'))) env.MAIL_FROM = env.SMTP_USER;
 
 export const config = {
   ...env,

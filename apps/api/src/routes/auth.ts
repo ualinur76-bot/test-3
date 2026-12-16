@@ -6,7 +6,7 @@ import { db, one } from '../db.js';
 import { checkPassword, consumeCode, createSession, currentSessionId, destroySession, hashPassword, issueCode, permsOf, requireUser, token, type User } from '../lib/auth.js';
 import { AppError, bad } from '../lib/errors.js';
 import { background } from '../lib/background.js';
-import { codeMail, existsMail } from '../lib/mail.js';
+import { codeMail, existsMail, mailState } from '../lib/mail.js';
 import { email, LOCALES, locale, password } from '../lib/schemas.js';
 
 export const publicUser = (u: User) => ({ id: u.id, email: u.email, name: u.name, phone: u.phone, locale: u.locale, role: u.role, permissions: permsOf(u), bonusBalance: u.bonus_balance, totalSpent: u.total_spent, hasPassword: u.has_password });
@@ -17,6 +17,9 @@ const strict = (max: number, byEmail = false, ...before: ((r: FastifyRequest) =>
   const x = await one(db, `INSERT INTO rate_limits(key,hits,reset_at) VALUES($1,1,now()+interval '15 minutes') ON CONFLICT (key) DO UPDATE SET hits=CASE WHEN rate_limits.reset_at<now() THEN 1 ELSE rate_limits.hits+1 END, reset_at=CASE WHEN rate_limits.reset_at<now() THEN now()+interval '15 minutes' ELSE rate_limits.reset_at END RETURNING hits`, [key]);
   if (x.hits > max) throw new AppError(429, 'too_many_requests');
 }] });
+
+/** Не обещаем код, если почта не работает. Проверка не зависит от адреса, поэтому не выдаёт, есть ли аккаунт */
+const needMail = async () => { if (!config.mailReady && !config.isProd && !config.isTest) return; if ((await mailState()).state !== 'ok') throw new AppError(503, 'mail_unavailable'); };
 
 /** После подтверждения почты гостевые заказы с этим адресом попадают в историю */
 const claimOrders = (userId: string, mail: string) => db.query('UPDATE orders SET user_id=$1 WHERE user_id IS NULL AND email=$2', [userId, mail]);
@@ -29,7 +32,7 @@ export default async function (app: FastifyInstance) {
     return { user: { ...publicUser(req.user), unread: unread.n, favorites: fav.map((f) => f.product_id) } };
   });
   app.post('/register', strict(10), async (req) => {
-    const b = z.object({ email, password, name: z.string().trim().min(1).max(80), locale: locale.default('ru'), consent: z.literal(true) }).parse(req.body);
+    const b = z.object({ email, password, name: z.string().trim().min(1).max(80), locale: locale.default('ru'), consent: z.literal(true) }).parse(req.body); await needMail();
     const u = await one(db, 'SELECT id,email_verified_at FROM users WHERE email=$1', [b.email]);
     const hash = await hashPassword(b.password);
     // Ответ одинаковый для занятых и свободных адресов, чтобы по нему нельзя было проверить чужую почту
@@ -50,7 +53,7 @@ export default async function (app: FastifyInstance) {
   });
   app.post('/resend', strict(6, true), async (req) => {
     const b = z.object({ email, locale: locale.default('ru') }).parse(req.body);
-    const u = await one(db, 'SELECT id FROM users WHERE email=$1 AND email_verified_at IS NULL', [b.email]);
+    const u = await one(db, 'SELECT id FROM users WHERE email=$1 AND email_verified_at IS NULL', [b.email]); await needMail();
     const code = u && (await issueCode(b.email, 'verify'));
     if (code) background(codeMail(b.email, b.locale, code, 'verify'));
     return { ok: true };
@@ -61,6 +64,7 @@ export default async function (app: FastifyInstance) {
     if (!(await checkPassword(u?.password_hash, b.password))) throw new AppError(401, 'bad_credentials');
     if (u.is_blocked) throw new AppError(403, 'blocked');
     if (!u.email_verified_at) {
+      await needMail();
       const code = await issueCode(b.email, 'verify'); if (code) background(codeMail(b.email, b.locale, code, 'verify'));
       throw new AppError(403, 'email_not_verified');
     }
@@ -70,7 +74,7 @@ export default async function (app: FastifyInstance) {
   app.post('/logout', async (req, reply) => { await destroySession(req, reply); return { ok: true }; });
   app.post('/forgot', strict(5), async (req) => {
     const b = z.object({ email, locale: locale.default('ru') }).parse(req.body);
-    const u = await one(db, 'SELECT id FROM users WHERE email=$1 AND NOT is_blocked', [b.email]);
+    const u = await one(db, 'SELECT id FROM users WHERE email=$1 AND NOT is_blocked', [b.email]); await needMail();
     const code = u && (await issueCode(b.email, 'reset'));
     if (code) background(codeMail(b.email, b.locale, code, 'reset'));
     return { ok: true };

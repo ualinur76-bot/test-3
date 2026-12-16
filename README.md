@@ -42,11 +42,11 @@ npm run dev       # http://localhost:3000 и http://localhost:3000/admin
 
 1. Загрузите проект в GitHub так, чтобы `package.json` лежал в корне репозитория.
 2. Vercel, Add New, Project, выберите репозиторий. **Root Directory: `apps/web`**.
-3. Environment Variables: `ADMIN_EMAIL` и `ADMIN_PASSWORD` (от 10 символов). Нажмите Deploy.
+3. Environment Variables: `ADMIN_EMAIL` и `ADMIN_PASSWORD` (от 8 символов). Нажмите Deploy.
 4. Сайт покажет «Осталось подключить базу». В проекте откройте Storage, создайте Neon (Postgres), регион Frankfurt, без префикса переменных, и подключите к проекту.
 5. Deployments, меню последней сборки, Redeploy. Таблицы, меню и владелец создадутся сами.
 
-Почта: `MAIL_FROM` и `RESEND_API_KEY` (или `SMTP_*`). Свой домен: добавьте `APP_URL=https://ваш-домен`. После изменения переменных нужен Redeploy. Резервные копии базы делаются в Neon, скрипт `backup.sh` относится к Docker.
+Почта: `MAIL_FROM` и `RESEND_API_KEY` (или `SMTP_*`). Свой домен: добавьте `APP_URL=https://ваш-домен`. После изменения переменных нужен Redeploy: новый `ADMIN_PASSWORD` применится при сборке. Для Gmail хватит `SMTP_USER` и `SMTP_PASS` (пароль приложения из 16 букв). Состояние почты видно в журнале сборки и по адресу `/api/health`. Резервные копии базы делаются в Neon, скрипт `backup.sh` относится к Docker.
 
 ## Свой сервер с Docker
 

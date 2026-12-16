@@ -4,7 +4,23 @@ import { db, getSetting } from '../db.js';
 import type { I18n, Locale } from './schemas.js';
 
 const transport = config.mailReady && !config.RESEND_API_KEY ? nodemailer.createTransport({ host: config.SMTP_HOST, port: config.SMTP_PORT, secure: config.SMTP_PORT === 465,
-  auth: config.SMTP_USER ? { user: config.SMTP_USER, pass: config.SMTP_PASS } : undefined }) : null;
+  auth: config.SMTP_USER ? { user: config.SMTP_USER, pass: config.SMTP_PASS } : undefined, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 }) : null;
+export type MailState = { state: 'ok' | 'off' | 'auth' | 'error'; detail: string };
+let seen: { at: number; s: Promise<MailState> } | null = null;
+async function probe(): Promise<MailState> {
+  if (!config.mailReady) return { state: 'off', detail: `Не заполнено: ${[!config.SMTP_HOST && 'SMTP_HOST', !config.SMTP_USER && 'SMTP_USER', !config.SMTP_PASS && 'SMTP_PASS', !config.MAIL_FROM && 'MAIL_FROM'].filter(Boolean).join(', ')}` };
+  if (!transport) return { state: 'ok', detail: '' };
+  if (config.SMTP_HOST === 'smtp.gmail.com' && config.SMTP_PASS?.length !== 16) return { state: 'auth', detail: 'В SMTP_PASS нужен пароль приложения Google из 16 букв, обычный пароль от почты не подходит' };
+  try { await transport.verify(); return { state: 'ok', detail: '' }; }
+  catch (e: any) { return e.code === 'EAUTH' ? { state: 'auth', detail: 'Почта не приняла SMTP_USER и SMTP_PASS. Создайте новый пароль приложения Google для этого же адреса' } : { state: 'error', detail: String(e.message).slice(0, 300) }; }
+}
+/** Может ли сервер отправлять письма. Удачный ответ помним 10 минут, неудачный минуту */
+export async function mailState(): Promise<MailState> {
+  if (config.isTest) return { state: process.env.TEST_MAIL_OFF ? 'off' : 'ok', detail: '' };
+  if (seen) { const s = await seen.s; if (Date.now() - seen.at < (s.state === 'ok' ? 600_000 : 60_000)) return s; }
+  seen = { at: Date.now(), s: probe() };
+  return seen.s;
+}
 /** Письма, собранные в автотестах */
 export const testOutbox: { to: string; subject: string; text: string }[] = [];
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

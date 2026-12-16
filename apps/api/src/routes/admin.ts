@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { db, getSetting, one, type Q } from '../db.js';
 import { audit, PERMISSIONS, permsOf, requirePerm, ROLE_PERMISSIONS, type Permission } from '../lib/auth.js';
 import { AppError, bad, notFound } from '../lib/errors.js';
+import { mailState } from '../lib/mail.js';
 import { changeBonus, orderView, refundOrder, setStatus, STATUSES } from '../lib/orders.js';
 import { email, i18n, id, imageUrl, price, uuid } from '../lib/schemas.js';
 import { readForm, removeImage, saveImage } from '../lib/uploads.js';
@@ -192,8 +193,8 @@ export default async function (app: FastifyInstance) {
     const k = (req.params as any).key; const s = Object.hasOwn(SETTINGS, k) && SETTINGS[k]; if (!s) throw notFound(); if (!permsOf(req.user!).includes(s.perm)) throw new AppError(403, 'forbidden');
     const v = s.schema.parse(req.body); await db.query('UPDATE settings SET value=$2 WHERE key=$1', [k, JSON.stringify(v)]); await audit(db, req.user!.id, 'update', 'settings', k, v); return v;
   });
-  app.get('/integrations', can('settings'), async () => ({ mail: config.mailReady, google: config.googleReady, payments: config.paymentsReady, paymentsTest: config.FREEDOMPAY_TEST_MODE, geocoder: Boolean(config.GEOCODER_URL), https: config.secureCookies,
-    googleRedirect: `${config.APP_URL}/api/auth/google/callback`, paymentResult: `${config.APP_URL}/api/payments/freedompay/result`, mails: await db.query('SELECT recipient,subject,status,error,created_at FROM email_log ORDER BY id DESC LIMIT 20').then((r) => r.map((m) => ({ ...m, subject: m.subject.replace(/\d{6}/, '••••••') }))) }));
+  app.get('/integrations', can('settings'), async () => { const m = await mailState(); return { mail: m.state === 'ok', mailDetail: m.detail, google: config.googleReady, payments: config.paymentsReady, paymentsTest: config.FREEDOMPAY_TEST_MODE, geocoder: Boolean(config.GEOCODER_URL), https: config.secureCookies,
+    googleRedirect: `${config.APP_URL}/api/auth/google/callback`, paymentResult: `${config.APP_URL}/api/payments/freedompay/result`, mails: await db.query('SELECT recipient,subject,status,error,created_at FROM email_log ORDER BY id DESC LIMIT 20').then((r) => r.map((m) => ({ ...m, subject: m.subject.replace(/\d{6}/, '••••••') }))) }; });
 
   // ---- администраторы ----
   app.get('/admins', can('admins'), async () => ({ permissions: PERMISSIONS, roles: ROLE_PERMISSIONS, rows: (await db.query(`SELECT id,email,name,role,permissions,is_blocked,created_at FROM users WHERE role<>'customer' ORDER BY created_at`)).map((u) => ({ ...u, effective: permsOf(u) })) }));

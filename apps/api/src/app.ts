@@ -8,6 +8,7 @@ import { ZodError } from 'zod';
 import { config } from './config.js';
 import { db } from './db.js';
 import { loadUser } from './lib/auth.js';
+import { mailState } from './lib/mail.js';
 import { AppError } from './lib/errors.js';
 import { readStored } from './lib/uploads.js';
 import accountRoutes from './routes/account.js';
@@ -54,7 +55,7 @@ export async function buildApp() {
   });
   app.setNotFoundHandler((_r, reply) => reply.status(404).send({ error: 'not_found' }));
 
-  app.get('/api/health', async () => { await db.query('SELECT 1'); return { ok: true }; });
+  app.get('/api/health', async () => { await db.query('SELECT 1'); return { ok: true, mail: (await mailState()).state }; });
   await app.register(catalogRoutes, { prefix: '/api' });
   await app.register(authRoutes, { prefix: '/api/auth' });
   await app.register(accountRoutes, { prefix: '/api/account' });

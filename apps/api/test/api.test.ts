@@ -154,6 +154,26 @@ test('гостевой заказ попадает в кабинет после 
   const p = await place(guest, [marg()], { email: 'claim2@test.kz' }); const n = await customer('claim2@test.kz'); eq((await n.get('/account/orders')).body[0].token, p.body.token);
 });
 
+test('владелец из переменных: новый пароль применяется, прежние переменные не сбрасывают пароль с сайта', async () => {
+  const { syncOwner } = await import('../src/owner.js'); const c = await customer('boss@test.kz'); const login = async (password: string) => (await c.post('/auth/login', { email: 'boss@test.kz', password })).status;
+  eq((await c.get('/admin/dashboard')).status, 403);
+  eq(await syncOwner('Boss@test.kz', 'from-vercel-1'), 'changed'); eq(await login('password123'), 401); eq(await login('from-vercel-1'), 200); eq((await c.get('/admin/dashboard')).status, 200);
+  eq((await c.post('/auth/password', { current: 'from-vercel-1', password: 'from-site-22' })).status, 200);
+  eq(await syncOwner('boss@test.kz', 'from-vercel-1'), 'same'); eq(await login('from-site-22'), 200);
+  eq(await syncOwner('boss@test.kz', 'from-vercel-2'), 'changed'); eq(await login('from-site-22'), 401); eq(await login('from-vercel-2'), 200);
+  await assert.rejects(syncOwner('boss@test.kz', 'short'));
+  await db.query(`UPDATE users SET role='customer' WHERE email='boss@test.kz'`);
+});
+
+test('почта не работает: сайт говорит об этом, а не обещает код', async () => {
+  process.env.TEST_MAIL_OFF = '1';
+  try {
+    for (const e of ['boss@test.kz', 'nobody@test.kz']) eq((await guest.post('/auth/forgot', { email: e })).body.error, 'mail_unavailable');
+    eq((await guest.post('/auth/register', { email: 'x1@test.kz', password: 'password123', name: 'А', consent: true })).status, 503); eq(await one(db, `SELECT 1 FROM users WHERE email='x1@test.kz'`) ?? null, null);
+    eq((await guest.get('/health')).body.mail, 'off');
+  } finally { delete process.env.TEST_MAIL_OFF; }
+});
+
 test('права доступа', async () => {
   const c = await customer('noadmin@test.kz'); const op = await staff('op@test.kz', 'operator'); const ct = await staff('content@test.kz', 'content'); const mg = await staff('mg@test.kz', 'manager');
   for (const u of ['/admin/orders', '/admin/dashboard', '/admin/customers', '/admin/analytics?from=2026-01-01&to=2026-12-31', '/admin/admins', '/admin/settings/site']) { eq((await guest.get(u)).status, 401, u); eq((await c.get(u)).status, 403, u); }
